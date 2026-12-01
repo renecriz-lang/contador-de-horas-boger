@@ -1,0 +1,693 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Contador de horas</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2f7fc1">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+<style>
+  :root { --borda:#cfd6de; --texto:#1d1d1b; --suave:#66707a; --azul:#2f7fc1; --azul-esc:#1f5f96; --duvida:#ffe98a; --alerta:#ffc58a;
+          --dom:#e7f0fb; --fer:#f3e6fb; --ok:#2b7a3d; --fundo:#f4f6f8; }
+  :root { --suave:#4f5862; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:Segoe UI, system-ui, sans-serif; color:var(--texto); background:var(--fundo); font-size:16px; line-height:1.45; }
+  header { background:#fff; border-bottom:1px solid var(--borda); padding:10px 18px; display:flex; align-items:center; gap:18px; flex-wrap:wrap; }
+  header h1 { font-size:19px; margin:0; }
+  .passos { display:flex; gap:6px; }
+  .passos button { border:1px solid var(--borda); background:#fff; padding:9px 16px; min-height:44px; border-radius:18px; font:inherit; cursor:pointer; color:var(--suave); }
+  .passos button.ativo { background:var(--azul); color:#fff; border-color:var(--azul); font-weight:600; }
+  .passos button:disabled { opacity:.45; cursor:default; }
+  .mes { display:flex; align-items:center; gap:6px; margin-left:auto; }
+  select, input[type=text], input[type=password], input[type=month], textarea { font:inherit; padding:8px 10px; min-height:44px; border:1px solid var(--borda); border-radius:6px; background:#fff; }
+  button.b { font:inherit; padding:10px 18px; min-height:44px; border:1px solid var(--borda); background:#fff; border-radius:6px; cursor:pointer; }
+  button.b:hover { background:#eef2f6; }
+  button.prim { background:var(--azul); color:#fff; border-color:var(--azul); font-weight:600; font-size:17px; padding:12px 24px; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline:3px solid #f0a020; outline-offset:2px; }
+  .ico { width:18px; height:18px; vertical-align:-3px; flex:none; }
+  .agora { background:#fff; border:2px solid var(--azul); border-radius:12px; padding:14px 18px; margin-bottom:16px; display:flex; gap:14px; align-items:center; }
+  .agora .n { background:var(--azul); color:#fff; font-weight:700; font-size:20px; width:40px; height:40px; border-radius:50%; display:flex; align-items:center; justify-content:center; flex:none; }
+  .agora b { font-size:19px; display:block; }
+  .agora span { color:var(--suave); }
+  .agora .dir { margin-left:auto; }
+  .engr { border:1px solid var(--borda); background:#fff; border-radius:8px; min-height:44px; padding:0 12px; cursor:pointer; font:inherit; display:flex; gap:6px; align-items:center; }
+  dialog { border:0; border-radius:12px; padding:0; width:min(640px, 94vw); box-shadow:0 10px 40px rgba(0,0,0,.25); }
+  dialog::backdrop { background:rgba(20,30,40,.45); }
+  dialog .corpo { padding:20px 22px; max-height:80vh; overflow:auto; }
+  dialog h2 { margin:0 0 6px; font-size:18px; }
+  dialog h3 { margin:18px 0 6px; font-size:16px; }
+  dialog .fim { padding:12px 22px; border-top:1px solid var(--borda); text-align:right; }
+  details.outra { margin-top:16px; }
+  details.outra > summary { cursor:pointer; color:var(--azul-esc); font-weight:600; min-height:44px; display:flex; align-items:center; }
+  button.prim:hover { background:var(--azul-esc); }
+  button.b:disabled { opacity:.5; cursor:default; }
+  main { padding:18px; }
+  .tela[hidden] { display:none; }
+  .caixa { background:#fff; border:1px solid var(--borda); border-radius:10px; padding:16px 18px; margin-bottom:14px; }
+  .caixa h2 { font-size:15px; margin:0 0 10px; }
+  .dica { color:var(--suave); font-size:14px; }
+  /* passo 1 */
+  #soltar { border:3px dashed #9fb3c8; border-radius:12px; padding:38px; font-size:19px; text-align:center; color:var(--suave); cursor:pointer; background:#fafbfc; }
+  #soltar.sobre { border-color:var(--azul); background:#eef5fc; }
+  .miniaturas { display:flex; flex-wrap:wrap; gap:10px; margin-top:12px; }
+  .mini { width:92px; text-align:center; font-size:12px; color:var(--suave); position:relative; }
+  .mini img { width:92px; height:150px; object-fit:cover; border:1px solid var(--borda); border-radius:4px; display:block; }
+  .mini .num { position:absolute; top:4px; left:4px; background:var(--azul); color:#fff; border-radius:9px; padding:0 6px; font-weight:600; }
+  .mini .tira { position:absolute; top:3px; right:3px; border:1px solid var(--borda); background:#fff; border-radius:6px; padding:2px 6px; cursor:pointer; font:12px Segoe UI, sans-serif; }
+  .modos { display:block; }
+  .modo ol { margin:6px 0 10px 18px; padding:0; }
+  .modo li { margin-bottom:6px; }
+  #resposta { width:100%; height:90px; font-family:Consolas, monospace; font-size:12px; }
+  .status { margin-top:10px; font-size:16px; font-weight:600; }
+  .status.erro { color:#b3261e; }
+  /* passo 2 */
+  .conf { display:grid; grid-template-columns:200px 1fr 1fr; gap:14px; align-items:start; }
+  .lista button { display:block; width:100%; text-align:left; margin-bottom:6px; padding:9px 11px; border:1px solid var(--borda); background:#fff; border-radius:6px; font:inherit; cursor:pointer; }
+  .lista button.ativo { border-color:var(--azul); box-shadow:0 0 0 1px var(--azul); }
+  .lista small { color:var(--suave); }
+  .lista .pend { float:right; font-size:13px; background:var(--duvida); border-radius:8px; padding:0 6px; }
+  .lista .ok { float:right; font-size:13px; color:var(--ok); font-weight:600; }
+  .foto { background:#2a2a28; border-radius:8px; overflow:auto; height:calc(100vh - 230px); min-height:480px; display:flex; justify-content:center; align-items:flex-start; }
+  .foto img { max-height:100%; max-width:100%; cursor:zoom-in; }
+  .foto img.zoom { max-height:none; max-width:none; width:190%; cursor:zoom-out; }
+  .foto .sem { color:#ccc; padding:40px; text-align:center; }
+  .cartao { background:#fff; border:1px solid var(--borda); border-radius:8px; overflow:hidden; }
+  .cartao .topo { padding:8px 10px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; border-bottom:1px solid var(--borda); }
+  .cartao .faixa { background:var(--azul); color:#fff; text-align:center; font-size:17px; font-weight:600; padding:6px; }
+  .cartao table { border-collapse:collapse; width:100%; }
+  .cartao th { font-weight:600; color:var(--azul-esc); font-size:13px; padding:5px 2px; border:1px solid var(--borda); }
+  .cartao td { border:1px solid var(--borda); padding:0; text-align:center; height:34px; }
+  .cartao td.dia { font-weight:600; font-size:15px; width:62px; }
+  .cartao td.dia small { display:block; font-size:11px; font-weight:400; color:var(--suave); line-height:1; }
+  .cartao tr.dom td.dia { background:var(--dom); }
+  .cartao tr.fer td.dia { background:var(--fer); }
+  .cartao td.tot { color:var(--suave); font-size:13px; width:62px; }
+  .cartao input { width:100%; height:100%; border:0; text-align:center; font:16px Consolas, monospace; background:transparent; padding:4px 0; }
+  .cartao input:focus { outline:2px solid var(--azul); }
+  .cartao td.duvida { background:var(--duvida); }
+  .cartao td.alerta { background:var(--alerta); }
+  .cartao tr.abonado td { background:#eaf6ec; }
+  .cartao .abonar { font-size:13px; min-height:28px; border:1px solid var(--borda); background:#fff; border-radius:4px; cursor:pointer; padding:1px 5px; }
+  .cartao .rodape { padding:10px 12px; font-size:14px; color:var(--suave); }
+  .legenda { display:flex; gap:14px; flex-wrap:wrap; font-size:14px; color:var(--suave); margin:6px 0 10px; }
+  .legenda span::before { content:""; display:inline-block; width:11px; height:11px; margin-right:4px; vertical-align:-1px; border:1px solid var(--borda); background:var(--c); }
+  /* passo 3 */
+  .res { display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:12px; }
+  .func { background:#fff; border:1px solid var(--borda); border-radius:10px; padding:12px 14px; }
+  .func h3 { margin:0 0 8px; font-size:18px; }
+  .func .linha { display:flex; justify-content:space-between; padding:3px 0; border-bottom:1px dashed #e3e7eb; }
+  .func .grande { font-size:20px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .func .neg { color:#b3261e; }
+  .func .aviso { margin-top:8px; font-size:14px; background:#fff4e0; border-radius:6px; padding:6px 8px; }
+  .func input { width:80px; text-align:right; padding:2px 6px; }
+  .acoes { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; align-items:center; }
+  pre#textoContador { background:#fff; border:1px solid var(--borda); border-radius:8px; padding:12px; white-space:pre-wrap; font-size:15px; font-family:inherit; }
+  details.config { margin-top:8px; }
+  details.config summary { cursor:pointer; color:var(--suave); }
+  .tabfunc input { width:110px; }
+  .tabfunc td { padding:3px 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Contador de horas</h1>
+  <div class="passos">
+    <button data-p="1" class="ativo">1. Fotos</button>
+    <button data-p="2">2. Conferir</button>
+    <button data-p="3">3. Resultado</button>
+  </div>
+  <div class="mes"><label for="mes">Mês:</label> <input type="month" id="mes">
+    <button class="engr" id="abreCfg" title="Configurar (uma vez só)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg> Configurar</button></div>
+</header>
+<main>
+<div class="agora" id="agora"></div>
+<!-- ================= PASSO 1 ================= -->
+<section class="tela" id="p1">
+  <div class="caixa">
+    <h2>Fotos dos cartões do mês</h2>
+    <div id="soltar">Arraste as fotos aqui (ou clique para escolher)<br><span class="dica">frente e verso de cada cartão</span></div>
+    <input type="file" id="arquivos" accept="image/*" multiple hidden>
+    <div class="miniaturas" id="miniaturas"></div>
+  </div>
+  <div class="modos">
+    <div class="caixa modo">
+      <button class="b prim" id="lerAuto">Ler as fotos</button>
+      <div class="status" id="statusAuto"></div>
+      <details class="outra" id="outraIA"><summary>Não funcionou? Use outra IA (ChatGPT, Gemini, Claude...)</summary>
+        <ol>
+          <li><button class="b" id="copiarPedido">Copiar pedido e abrir a IA</button>
+              <select id="qualIA" aria-label="Qual IA">
+                <option value="https://chatgpt.com/">ChatGPT</option>
+                <option value="https://gemini.google.com/app">Gemini</option>
+                <option value="https://claude.ai/new">Claude</option>
+                <option value="https://copilot.microsoft.com/">Copilot</option>
+              </select></li>
+          <li>Lá, arraste <b>as mesmas fotos, na mesma ordem</b>, aperte <b>Ctrl+V</b> e envie.</li>
+          <li><label for="resposta">Copie a resposta da IA e cole aqui:</label></li>
+        </ol>
+        <textarea id="resposta" placeholder="Cole aqui (Ctrl+V)"></textarea>
+        <div class="status" id="statusCola"></div>
+      </details>
+    </div>
+  </div>
+</section>
+
+<!-- ================= PASSO 2 ================= -->
+<section class="tela" id="p2" hidden>
+  <div class="legenda">
+    <span style="--c:var(--duvida)">a IA ficou em dúvida</span>
+    <span style="--c:var(--alerta)">algo estranho (batida sem par, fora de ordem, almoço estranho)</span>
+    <span style="--c:var(--dom)">domingo</span>
+    <span style="--c:var(--fer)">feriado</span>
+    <span style="--c:#eaf6ec">dia abonado (não desconta)</span>
+  </div>
+  <div class="conf">
+    <div class="lista" id="lista"></div>
+    <div class="foto" id="fotoBox"></div>
+    <div id="cartaoBox"></div>
+  </div>
+</section>
+
+<!-- ================= PASSO 3 ================= -->
+<section class="tela" id="p3" hidden>
+  <div class="acoes">
+    <button class="b prim" id="copiarTexto">Copiar texto pro contador</button>
+    <button class="b" id="baixarExcel">Baixar Excel</button>
+    <span class="dica" id="statusRes"></span>
+  </div>
+  <div id="avisosGerais"></div>
+  <div class="res" id="res"></div>
+  <h3 style="margin:18px 0 6px;font-size:14px">Texto pro contador</h3>
+  <pre id="textoContador"></pre>
+</section>
+</main>
+<dialog id="cfgDlg"><div class="corpo">
+  <h2>Configurar (só na primeira vez)</h2>
+  <h3>Chave do Gemini</h3>
+  <p class="dica">Crie em aistudio.google.com → "Get API key" e cole aqui. Fica guardada só neste computador.</p>
+  <input type="password" id="chave" placeholder="cole a chave aqui" style="width:100%" aria-label="Chave do Gemini">
+  <h3>Funcionários</h3>
+  <p class="dica">Horas por dia de cada um (a meta do dia).</p>
+  <table class="tabfunc" id="tabFunc"></table>
+  <button class="b" id="addFunc" style="margin-top:6px">Adicionar funcionário</button>
+  <h3>Feriados de Medianeira</h3>
+  <p class="dica">Os nacionais já estão incluídos. Coloque os da cidade: dia/mês separados por vírgula.</p>
+  <input type="text" id="ferExtras" style="width:100%" placeholder="ex.: 25/07, 04/06" aria-label="Feriados municipais">
+  <p class="dica" id="listaFeriados"></p>
+</div><div class="fim"><button class="b prim" id="fechaCfg">Fechar</button></div></dialog>
+
+<script>
+/* ====================== DADOS E CONFIGURAÇÃO ====================== */
+const CHAVE_LS = "contador-horas-v1";
+const MODELO = "gemini-flash-lite-latest";
+const SEMANA = ["dom","seg","ter","qua","qui","sex","sáb"];
+const NOMES_MES = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+
+const padrao = {
+  funcs: [],
+  ferExtras: "", chave: "", saldos: {}, trabalho: {},
+};
+let cfg = Object.assign({}, padrao, JSON.parse(localStorage.getItem(CHAVE_LS) || "{}"));
+function salvaCfg() { localStorage.setItem(CHAVE_LS, JSON.stringify(cfg)); }
+
+// cartões em memória: {id, fotoNome, foto(dataURL|caminho), func, q, dias:{d:[6]}, duv:{d:{i:1}}, abono:{d:1}, conferido, nomeLido}
+let cartoes = [];
+let fotos = []; // {nome, url}
+let atual = null;
+
+const mesSel = document.getElementById("mes");
+function mesPadrao() { const h = new Date(); if (h.getDate() <= 10) h.setMonth(h.getMonth() - 1); return `${h.getFullYear()}-${String(h.getMonth()+1).padStart(2,"0")}`; }
+mesSel.value = mesPadrao();
+const anoMes = () => mesSel.value.split("-").map(Number);
+const diasNoMes = () => { const [a, m] = anoMes(); return new Date(a, m, 0).getDate(); };
+const diaSemana = d => { const [a, m] = anoMes(); return new Date(a, m - 1, d).getDay(); };
+
+function pascoa(a) { // algoritmo de Meeus
+  const A=a%19,B=Math.floor(a/100),C=a%100,D=Math.floor(B/4),E=B%4,F=Math.floor((B+8)/25),G=Math.floor((B-F+1)/3),
+  H=(19*A+B-D-G+15)%30,I=Math.floor(C/4),K=C%4,L=(32+2*E+2*I-H-K)%7,M=Math.floor((A+11*H+22*L)/451),
+  mes=Math.floor((H+L-7*M+114)/31),dia=((H+L-7*M+114)%31)+1; return new Date(a, mes-1, dia);
+}
+function feriadosDoMes() {
+  const [a, m] = anoMes(); const f = {};
+  const fixos = { "1/1":"Confraternização", "21/4":"Tiradentes", "1/5":"Dia do Trabalho", "7/9":"Independência", "12/10":"N. Sra. Aparecida",
+                  "2/11":"Finados", "15/11":"Proclamação da República", "20/11":"Consciência Negra", "25/12":"Natal" };
+  for (const k in fixos) { const [d, mm] = k.split("/").map(Number); if (mm === m) f[d] = fixos[k]; }
+  const sexta = pascoa(a); sexta.setDate(sexta.getDate() - 2);
+  if (sexta.getMonth() + 1 === m) f[sexta.getDate()] = "Sexta-feira Santa";
+  for (const p of (cfg.ferExtras || "").split(",")) {
+    const r = /(\d{1,2})\s*\/\s*(\d{1,2})/.exec(p); if (r && +r[2] === m) f[+r[1]] = "Feriado local";
+  }
+  return f;
+}
+
+/* ====================== UTILIDADES ====================== */
+const min = t => { const r = /^(\d{1,2}):(\d{2})$/.exec((t||"").trim()); return r ? +r[1]*60 + +r[2] : null; };
+const fmt = m => { const s = m < 0 ? "-" : ""; m = Math.abs(Math.round(m)); return `${s}${String(Math.floor(m/60)).padStart(2,"0")}:${String(m%60).padStart(2,"0")}`; };
+function normHora(v) {
+  v = (v || "").trim().replace(/[?*]/g, "").replace(/[.hH]/, ":");
+  const pref = /^(\d{1,2})(\d{2}:\d{2})$/.exec(v); if (pref) v = pref[2]; // "1606:30" -> "06:30"
+  if (/^\d{3,4}$/.test(v)) v = v.padStart(4, "0").replace(/(\d\d)(\d\d)/, "$1:$2");
+  if (/^\d:\d\d$/.test(v)) v = "0" + v;
+  return v;
+}
+const semAcento = s => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+function lev(a, b) { const d = Array.from({length:a.length+1}, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i-1][j]+1, d[i][j-1]+1, d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1));
+  return d[a.length][b.length]; }
+function achaFunc(lido) {
+  const l = semAcento(lido).split(/\s+/)[0]; if (!l) return "";
+  let melhor = "", nota = 99;
+  for (const f of cfg.funcs) for (const parte of semAcento(f.nome).replace(/[()]/g, " ").split(/\s+/).filter(Boolean)) {
+    const n = lev(l, parte) - (parte.startsWith(l.slice(0, 3)) ? 1 : 0);
+    if (n < nota) { nota = n; melhor = f.nome; }
+  }
+  return nota <= 2 ? melhor : "";
+}
+let seq = 0;
+
+/* ====================== ANÁLISE DE UM DIA ====================== */
+function analisaDia(b) {
+  const v = b.map(min), al = new Set(), mot = []; let total = 0, incompleto = false, algum = false;
+  for (let p = 0; p < 6; p += 2) {
+    const e = v[p], s = v[p+1];
+    if (e !== null || s !== null) algum = true;
+    if ((e === null) !== (s === null)) { al.add(e === null ? p : p+1); mot.push("batida sem par"); incompleto = true; }
+    else if (e !== null && s <= e) { al.add(p); al.add(p+1); mot.push("saída antes da entrada"); incompleto = true; }
+    else if (e !== null) total += s - e;
+  }
+  if (v[1] !== null && v[2] !== null) { const a = v[2] - v[1];
+    if (a < 45 || a > 180) { al.add(1); al.add(2); mot.push("almoço estranho"); } }
+  b.forEach((t, i) => { if (t && min(t) === null) { al.add(i); mot.push("horário inválido"); incompleto = true; } });
+  return { total, al, mot, incompleto, algum };
+}
+
+/* ====================== PASSO 1: FOTOS ====================== */
+const soltar = document.getElementById("soltar"), arq = document.getElementById("arquivos");
+soltar.onclick = () => arq.click();
+soltar.ondragover = e => { e.preventDefault(); soltar.classList.add("sobre"); };
+soltar.ondragleave = () => soltar.classList.remove("sobre");
+soltar.ondrop = e => { e.preventDefault(); soltar.classList.remove("sobre"); addFotos(e.dataTransfer.files); };
+arq.onchange = () => { addFotos(arq.files); arq.value = ""; };
+
+function reduz(file) { // reduz a foto (mais rápido pra IA e pra tela)
+  return new Promise(ok => { const img = new Image(); img.onload = () => {
+    const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+    c.width = img.width * k; c.height = img.height * k; c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    ok(c.toDataURL("image/jpeg", 0.88)); URL.revokeObjectURL(img.src); }; img.src = URL.createObjectURL(file); });
+}
+async function addFotos(lista) {
+  const arr = [...lista].filter(f => f.type.startsWith("image/")).sort((a, b) => a.name.localeCompare(b.name, "pt", {numeric:true}));
+  for (const f of arr) fotos.push({ nome: f.name, url: await reduz(f) });
+  desenhaMinis();
+}
+function desenhaMinis() {
+  const box = document.getElementById("miniaturas"); box.innerHTML = "";
+  fotos.forEach((f, i) => { const d = document.createElement("div"); d.className = "mini";
+    d.innerHTML = `<img src="${f.url}"><span class="num">${i+1}</span><button class="tira" title="tirar esta foto">tirar</button>${f.nome.slice(0, 26)}`;
+    d.querySelector(".tira").onclick = () => { fotos.splice(i, 1); desenhaMinis(); };
+    box.appendChild(d); });
+  faixa();
+}
+
+/* ---------- Jeito 1: Gemini automático ---------- */
+const chaveIn = document.getElementById("chave");
+chaveIn.onchange = () => { cfg.chave = chaveIn.value.trim(); salvaCfg(); };
+
+const PEDIDO_BASE = `Esta e a foto de um cartao de ponto de papel (relogio carimbador) de um funcionario.
+O cartao tem uma quinzena: dias 1 a 15 ou dias 16 a 31.
+Cada linha e um dia. Ha 6 colunas de horario, na ordem: Entrada, Saida, Entrada, Saida, Entrada, Saida
+(em alguns cartoes os titulos sao Manha / Tarde / Extra, mas a ordem e a mesma).
+Regras de leitura:
+- O carimbo imprime o NUMERO DO DIA colado antes do horario (ex.: "1606:30" no dia 16 = 06:30). Ignore esse prefixo e devolva so HH:MM.
+- Mantenha cada horario NA COLUNA EM QUE ESTA. Celula vazia = "". Sempre 6 posicoes por dia, mesmo que a linha tenha so 1 batida.
+- Horarios escritos a mao (caneta) tambem contam: leia e marque como duvida.
+- Marque como duvida qualquer celula borrada, apagada, rasurada, corrigida a caneta, ou em que voce nao tenha certeza dos digitos.
+- Inclua apenas os dias que tem pelo menos um horario.
+- Leia tambem o nome do funcionario escrito no cartao.`;
+const SCHEMA = { type:"OBJECT", properties:{ nome:{type:"STRING"}, quinzena:{type:"INTEGER"},
+  dias:{ type:"ARRAY", items:{ type:"OBJECT", properties:{ dia:{type:"INTEGER"}, batidas:{type:"ARRAY", items:{type:"STRING"}},
+  duvidas:{type:"ARRAY", items:{type:"INTEGER"}} }, required:["dia","batidas"] } } }, required:["nome","dias"] };
+
+async function geminiLe(foto) {
+  const corpo = { contents:[{ parts:[{ text:PEDIDO_BASE }, { inline_data:{ mime_type:"image/jpeg", data:foto.url.split(",")[1] } }] }],
+                  generationConfig:{ responseMimeType:"application/json", responseSchema:SCHEMA, temperature:0 } };
+  for (let t = 0; t < 2; t++) { // no máximo 1 nova tentativa (não queimar a cota grátis)
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODELO}:generateContent`,
+      { method:"POST", headers:{ "Content-Type":"application/json", "x-goog-api-key":cfg.chave }, body:JSON.stringify(corpo) });
+    if (r.ok) { const j = await r.json(); return JSON.parse(j.candidates[0].content.parts[0].text); }
+    const msg = (await r.json().catch(() => ({}))).error?.message || r.status;
+    if (r.status === 429) throw new Error("A cota grátis do dia acabou. Tente amanhã ou use o Jeito 2.");
+    if (r.status === 400 || r.status === 403) throw new Error("Chave inválida ou sem permissão: " + msg);
+    if (t === 1) throw new Error("O Gemini não respondeu (" + msg + "). Tente de novo mais tarde ou use o Jeito 2.");
+    await new Promise(ok => setTimeout(ok, 6000));
+  }
+}
+function cartaoDeLeitura(foto, lido) {
+  const c = { id: "c" + (++seq), fotoNome: foto.nome, foto: foto.url, nomeLido: lido.nome || "", func: achaFunc(lido.nome),
+              q: 0, dias: {}, duv: {}, abono: {}, conferido: false };
+  for (const d of lido.dias || []) {
+    const b = (d.batidas || []).slice(0, 6).map(x => normHora(x)); while (b.length < 6) b.push("");
+    c.dias[d.dia] = b; for (const i of d.duvidas || []) if (i >= 0 && i < 6 && b[i]) (c.duv[d.dia] ||= {})[i] = 1;
+    (d.batidas || []).forEach((x, i) => { if (/\?/.test(x || "") && i < 6) (c.duv[d.dia] ||= {})[i] = 1; });
+  }
+  const ds = Object.keys(c.dias).map(Number);
+  c.q = lido.quinzena === 1 || lido.quinzena === 2 ? lido.quinzena : (ds.length && Math.min(...ds) >= 16 ? 2 : 1);
+  if (ds.length && Math.min(...ds) >= 16) c.q = 2; else if (ds.length && Math.max(...ds) <= 15) c.q = 1;
+  return c;
+}
+document.getElementById("lerAuto").onclick = async () => {
+  const st = document.getElementById("statusAuto"); st.className = "status";
+  if (!fotos.length) { st.textContent = "Coloque as fotos primeiro."; return; }
+  if (!cfg.chave) { st.className = "status erro"; st.textContent = "Falta configurar a chave do Gemini (botão Configurar, lá em cima)."; abreCfg(); return; }
+  const btn = document.getElementById("lerAuto"); btn.disabled = true;
+  const novos = new Array(fotos.length); let feitos = 0, erro = null;
+  st.textContent = `Lendo 0 de ${fotos.length}...`;
+  const fila = fotos.map((f, i) => i);
+  async function trabalhador() { while (fila.length && !erro) { const i = fila.shift();
+    try { novos[i] = cartaoDeLeitura(fotos[i], await geminiLe(fotos[i])); feitos++; st.textContent = `Lendo ${feitos} de ${fotos.length}...`; }
+    catch (e) { erro = e; } } }
+  await Promise.all([trabalhador(), trabalhador(), trabalhador()]);
+  btn.disabled = false;
+  const ok = novos.filter(Boolean);
+  if (ok.length) { cartoes = ok; salvaTrabalho(); }
+  if (erro) { st.className = "status erro"; st.textContent = `${ok.length} de ${fotos.length} lidas. ${erro.message}`; if (ok.length) vaiPara(2); return; }
+  st.textContent = `Pronto: ${ok.length} cartões lidos.`; vaiPara(2);
+};
+
+/* ---------- Jeito 2: qualquer IA (copiar e colar) ---------- */
+const PEDIDO_COLA = `Transcreva os cartoes de ponto das fotos que enviei, NA ORDEM em que enviei.
+NAO calcule nada, NAO some horas, NAO comente. So a transcricao, toda dentro de UM bloco de codigo, neste formato:
+
+FOTO 1 | NOME ESCRITO NO CARTAO | Q1
+1 | 06:15? | 11:09 | 13:35 | 18:29 | |
+4 | | 11:15 | 13:36 | 18:19 | |
+FOTO 2 | NOME | Q2
+16 | 06:30 | 11:30 | 13:35 | 18:23 | |
+
+Regras:
+- Q1 = cartao dos dias 1 a 15; Q2 = cartao dos dias 16 a 31.
+- Uma linha por dia que tenha algum horario: numero do dia e depois SEMPRE 6 posicoes, na ordem das colunas do cartao
+  (Entrada, Saida, Entrada, Saida, Entrada, Saida). Celula vazia fica vazia entre as barras, no lugar certo.
+- O carimbo imprime o numero do dia colado antes do horario (ex.: "1606:30" no dia 16 = 06:30). Escreva so HH:MM.
+- Ponha ? logo depois do horario quando estiver escrito a mao (caneta), borrado, rasurado, corrigido, ou se tiver qualquer duvida.`;
+
+document.getElementById("copiarPedido").onclick = async () => {
+  try { await navigator.clipboard.writeText(PEDIDO_COLA); } catch { prompt("Copie este texto:", PEDIDO_COLA); }
+  document.getElementById("statusCola").textContent = "Pedido copiado. Na IA: arraste as fotos, aperte Ctrl+V e envie.";
+  window.open(document.getElementById("qualIA").value, "_blank");
+};
+function interpretaCola(txt) {
+  const blocos = []; let b = null;
+  for (let linha of txt.replace(/```\w*/g, "").split(/\r?\n/)) {
+    linha = linha.trim(); if (!linha || /^\|?\s*[-:| ]+$/.test(linha)) continue;
+    const cab = /FOTO\s*(\d+)\s*[|\-–:]\s*(.*?)\s*[|\-–:]\s*Q\s*([12])/i.exec(linha.replace(/\*/g, ""));
+    if (cab) { b = { n:+cab[1], nome:cab[2], quinzena:+cab[3], dias:[] }; blocos.push(b); continue; }
+    if (!b) continue;
+    let partes = linha.split("|").map(s => s.trim());
+    if (partes[0] === "") partes.shift();
+    if (!/^\d{1,2}$/.test(partes[0] || "")) continue;
+    const dia = +partes[0], bat = partes.slice(1, 7); while (bat.length < 6) bat.push("");
+    b.dias.push({ dia, batidas: bat, duvidas: bat.map((x, i) => /\?/.test(x) ? i : -1).filter(i => i >= 0) });
+  }
+  return blocos;
+}
+document.getElementById("resposta").addEventListener("input", () => {
+  const st = document.getElementById("statusCola"); st.className = "status";
+  const txt = document.getElementById("resposta").value; if (!txt.trim()) return;
+  const blocos = interpretaCola(txt);
+  if (!blocos.length) { st.className = "status erro"; st.textContent = "Não reconheci a resposta. Confira se copiou o texto inteiro da IA."; return; }
+  if (!fotos.length) { st.className = "status erro"; st.textContent = "Coloque as fotos nesta página também (lá em cima), pra conferir lado a lado."; return; }
+  cartoes = blocos.map((bl, i) => cartaoDeLeitura(fotos[bl.n - 1] || fotos[i] || { nome:"(sem foto)", url:"" }, bl));
+  salvaTrabalho();
+  st.textContent = `${blocos.length} cartões reconhecidos` + (blocos.length !== fotos.length ? ` (mas tem ${fotos.length} fotos: confira se a IA leu todas)` : "") + ".";
+  vaiPara(2);
+});
+
+/* ====================== GUARDAR O TRABALHO (sem as fotos) ====================== */
+function salvaTrabalho() {
+  cfg.trabalho[mesSel.value] = cartoes.map(c => ({ ...c, foto: undefined }));
+  try { salvaCfg(); } catch (e) { console.warn(e); }
+}
+function carregaTrabalho() {
+  const t = cfg.trabalho[mesSel.value] || [];
+  cartoes = t.map(c => ({ ...c, foto: (fotos.find(f => f.nome === c.fotoNome) || {}).url || c.foto || "" }));
+  seq = Math.max(0, ...cartoes.map(c => +String(c.id).slice(1) || 0));
+}
+
+/* ====================== PASSO 2: CONFERIR ====================== */
+const nDuv = c => Object.values(c.duv).reduce((a, o) => a + Object.keys(o).length, 0);
+function nAlertas(c) { let n = 0; for (const d in c.dias) n += analisaDia(c.dias[d]).al.size; return n; }
+
+function desenhaLista() {
+  const box = document.getElementById("lista"); box.innerHTML = "";
+  const ordem = [...cartoes].sort((a, b) => (a.func || "~").localeCompare(b.func || "~") || a.q - b.q);
+  for (const c of ordem) {
+    const bt = document.createElement("button"), n = nDuv(c) + nAlertas(c);
+    bt.innerHTML = `${c.func || "<i>quem é?</i>"}<br><small>${c.q}ª quinzena</small>` +
+      (c.conferido ? `<span class="ok"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5L20 7"/></svg> conferido</span>` : n ? `<span class="pend">${n}</span>` : "");
+    if (c === atual) bt.className = "ativo";
+    bt.onclick = () => { atual = c; desenhaConf(); };
+    box.appendChild(bt);
+  }
+  const falta = cartoes.filter(c => !c.conferido).length;
+  const p = document.createElement("p"); p.className = "dica";
+  p.innerHTML = falta ? `Faltam ${falta} de ${cartoes.length} cartões.` : `<b style="color:var(--ok)">Todos conferidos.</b> <button class="b prim" onclick="vaiPara(3)">Ver resultado →</button>`;
+  box.appendChild(p);
+  faixa();
+}
+
+function desenhaConf() {
+  if (!cartoes.length) { document.getElementById("cartaoBox").innerHTML = `<div class="caixa">Ainda não tem cartões lidos. Volte ao passo 1.</div>`;
+    document.getElementById("fotoBox").innerHTML = ""; document.getElementById("lista").innerHTML = ""; return; }
+  if (!atual || !cartoes.includes(atual)) atual = cartoes[0];
+  desenhaLista();
+  const c = atual, fer = feriadosDoMes(), nd = diasNoMes();
+  // foto
+  const fb = document.getElementById("fotoBox");
+  fb.innerHTML = c.foto ? `<img src="${c.foto}" title="clique para dar zoom">` : `<div class="sem">Foto não carregada.<br>Coloque as fotos de novo no passo 1 pra ver aqui.</div>`;
+  const im = fb.querySelector("img"); if (im) im.onclick = () => im.classList.toggle("zoom");
+  // cartão
+  const [ini, fim] = c.q === 1 ? [1, 15] : [16, Math.max(nd, 31)];
+  const opcoes = cfg.funcs.map(f => `<option ${f.nome === c.func ? "selected" : ""}>${f.nome}</option>`).join("");
+  const opFotos = fotos.map((f, i) => `<option value="${i}" ${f.url === c.foto ? "selected" : ""}>foto ${i+1}</option>`).join("");
+  let h = `<div class="cartao"><div class="topo">
+      Funcionário: <select id="selFunc"><option value="">— quem é? —</option>${opcoes}</select>
+      <select id="selQ"><option value="1" ${c.q===1?"selected":""}>1ª quinzena</option><option value="2" ${c.q===2?"selected":""}>2ª quinzena</option></select>
+      ${fotos.length ? `<select id="selFoto" title="se a foto não for deste cartão, troque aqui">${opFotos}</select>` : ""}
+      <span class="dica">${c.nomeLido ? "lido: " + c.nomeLido : ""}</span></div>
+    <div class="faixa">${c.q}ª Quinzena</div>
+    <table><tr><th>DIA</th><th>Entrada</th><th>Saída</th><th>Entrada</th><th>Saída</th><th>Entrada</th><th>Saída</th><th>Total</th></tr>`;
+  for (let d = ini; d <= fim; d++) {
+    const existe = d <= nd, b = (c.dias[d] || []).slice(); while (b.length < 6) b.push("");
+    const sem = existe ? diaSemana(d) : -1, an = analisaDia(b);
+    const cls = !existe ? "" : c.abono[d] ? "abonado" : fer[d] ? "fer" : sem === 0 ? "dom" : "";
+    h += `<tr class="${cls}" ${fer[d] ? `title="${fer[d]}"` : ""}><td class="dia">${d}<small>${existe ? (fer[d] ? "feriado" : SEMANA[sem]) : ""}</small></td>`;
+    b.forEach((t, i) => {
+      const duv = c.duv[d] && c.duv[d][i], alr = an.al.has(i);
+      h += `<td class="${duv ? "duvida" : alr ? "alerta" : ""}" title="${duv ? "A IA ficou em dúvida: confira na foto" : alr ? an.mot.join(", ") : ""}">` +
+           `<input data-d="${d}" data-i="${i}" value="${t}" ${existe ? "" : "disabled"}></td>`;
+    });
+    const faltou = existe && !an.algum && sem >= 1 && sem <= 5 && !fer[d];
+    h += `<td class="tot">${an.total ? fmt(an.total) : faltou || c.abono[d] ? `<button class="abonar" data-ab="${d}">${c.abono[d] ? "desabonar" : "abonar"}</button>` : ""}</td></tr>`;
+  }
+  h += `</table><div class="rodape">Clique na célula pra corrigir. Dia de semana sem batida conta como falta (−${(cfg.funcs.find(f=>f.nome===c.func)||{meta:8}).meta}h); use "abonar" pra atestado/folga combinada.
+    <div style="margin-top:8px"><button class="b prim" id="btConf">${c.conferido ? "Desmarcar conferido" : "Está tudo certo neste cartão"}</button></div></div></div>`;
+  const cb = document.getElementById("cartaoBox"); cb.innerHTML = h;
+
+  cb.querySelectorAll("input[data-d]").forEach(inp => {
+    inp.onchange = () => { const d = +inp.dataset.d, i = +inp.dataset.i;
+      const arr = (c.dias[d] || []).slice(); while (arr.length < 6) arr.push(""); arr[i] = normHora(inp.value);
+      c.dias[d] = arr; if (c.duv[d]) delete c.duv[d][i]; salvaTrabalho(); desenhaConf(); };
+    inp.onfocus = () => { const d = +inp.dataset.d, i = +inp.dataset.i; // olhou e não mexeu = conferiu
+      inp.onblur = () => { if (inp.value === ((c.dias[d] || [])[i] || "") && c.duv[d] && c.duv[d][i]) { delete c.duv[d][i]; salvaTrabalho(); desenhaConf(); } }; };
+  });
+  cb.querySelectorAll("[data-ab]").forEach(bt => bt.onclick = () => { const d = +bt.dataset.ab; if (c.abono[d]) delete c.abono[d]; else c.abono[d] = 1; salvaTrabalho(); desenhaConf(); });
+  document.getElementById("selFunc").onchange = e => { c.func = e.target.value; salvaTrabalho(); desenhaConf(); };
+  document.getElementById("selQ").onchange = e => { c.q = +e.target.value; salvaTrabalho(); desenhaConf(); };
+  const sf = document.getElementById("selFoto"); if (sf) sf.onchange = e => { const f = fotos[+e.target.value]; c.foto = f.url; c.fotoNome = f.nome; salvaTrabalho(); desenhaConf(); };
+  document.getElementById("btConf").onclick = () => {
+    if (!c.func) { alert("Escolha de quem é o cartão."); return; }
+    c.conferido = !c.conferido; if (c.conferido) c.duv = {};
+    salvaTrabalho();
+    if (c.conferido) { const prox = cartoes.find(x => !x.conferido); if (prox) atual = prox; }
+    desenhaConf();
+  };
+}
+
+/* ====================== PASSO 3: CÁLCULO ====================== */
+function mesAnterior() { const [a, m] = anoMes(); return m === 1 ? `${a-1}-12` : `${a}-${String(m-1).padStart(2,"0")}`; }
+
+function calcula(func) {
+  const fer = feriadosDoMes(), nd = diasNoMes(), meta = func.meta * 60;
+  const cs = cartoes.filter(c => c.func === func.nome);
+  const temQ = { 1: cs.some(c => c.q === 1), 2: cs.some(c => c.q === 2) };
+  const dias = {}, abono = {}; cs.forEach(c => { Object.assign(dias, c.dias); Object.assign(abono, c.abono); });
+  const linhas = [], avisos = [], incompletos = [];
+  let saldo = 0, h100 = 0, normais = 0, metaTot = 0;
+  for (let d = 1; d <= nd; d++) {
+    const b = (dias[d] || []).slice(); while (b.length < 6) b.push("");
+    const sem = diaSemana(d), an = analisaDia(b);
+    let tipo, s50 = 0, s100 = 0;
+    if (!temQ[d <= 15 ? 1 : 2]) { tipo = "sem cartão"; }
+    else if (an.incompleto) { tipo = "INCOMPLETO"; incompletos.push(d); }
+    else if (fer[d] || sem === 0) { tipo = fer[d] ? "feriado" : "domingo"; s100 = an.total; h100 += an.total; }
+    else if (abono[d]) { tipo = "abonado"; }
+    else if (sem === 6) { tipo = an.algum ? "sábado" : "sábado (folga)"; if (an.algum) { s50 = an.total - meta; metaTot += meta; normais += an.total; } }
+    else { tipo = an.algum ? "normal" : "FALTA"; s50 = an.total - meta; metaTot += meta; normais += an.total; }
+    saldo += s50;
+    linhas.push({ d, sem, tipo, b, total: an.total, s50, s100 });
+  }
+  if (incompletos.length) avisos.push(`Batida incompleta no${incompletos.length > 1 ? "s dias" : " dia"} ${incompletos.join(", ")}: ficou fora da conta. Complete na conferência.`);
+  if (!temQ[1]) avisos.unshift("falta o cartão da 1ª quinzena");
+  if (!temQ[2]) avisos.unshift("falta o cartão da 2ª quinzena");
+  const ant = cfg.saldos[mesAnterior()]?.[func.nome] ?? 0;
+  const total = saldo + ant;
+  return { func, linhas, avisos, incompletos, saldoMes: saldo, ant, h50: Math.max(total, 0), passa: Math.min(total, 0), h100, normais, metaTot,
+           faltas: linhas.filter(l => l.tipo === "FALTA").length };
+}
+let resultados = [];
+function desenhaRes() {
+  const presentes = cfg.funcs.filter(f => cartoes.some(c => c.func === f.nome));
+  resultados = presentes.map(calcula);
+  const naoConf = cartoes.filter(c => !c.conferido).length, semDono = cartoes.filter(c => !c.func).length;
+  document.getElementById("avisosGerais").innerHTML = (naoConf || semDono) ?
+    `<div class="caixa" style="background:#fff4e0"><b>Atenção:</b> ${naoConf ? `${naoConf} cartão(ões) ainda não conferido(s). ` : ""}${semDono ? `${semDono} cartão(ões) sem funcionário escolhido.` : ""}</div>` : "";
+  const box = document.getElementById("res"); box.innerHTML = "";
+  for (const r of resultados) {
+    const d = document.createElement("div"); d.className = "func";
+    d.innerHTML = `<h3>${r.func.nome} <span class="dica">(${r.func.meta}h/dia)</span></h3>
+      <div class="linha"><span>Horas extras 50%</span><span class="grande">${fmt(r.h50)}</span></div>
+      <div class="linha"><span>Horas extras 100%</span><span class="grande">${fmt(r.h100)}</span></div>
+      <div class="linha"><span>Horas normais (meta ${fmt(r.metaTot)})</span><span>${fmt(r.normais)}</span></div>
+      <div class="linha"><span>Saldo do mês (dias normais)</span><span class="${r.saldoMes < 0 ? "neg" : ""}">${fmt(r.saldoMes)}</span></div>
+      <div class="linha"><span>Saldo que veio do mês anterior</span><span><input type="text" value="${fmt(r.ant)}" data-ant="${r.func.nome}"></span></div>
+      ${r.passa < 0 ? `<div class="linha"><span>Passa pro próximo mês</span><span class="neg">${fmt(r.passa)}</span></div>` : ""}
+      ${r.faltas ? `<div class="linha"><span>Faltas de dia inteiro</span><span>${r.faltas}</span></div>` : ""}
+      ${r.avisos.length ? `<div class="aviso"><b>Atenção:</b><br>${r.avisos.join("<br>")}</div>` : ""}`;
+    box.appendChild(d);
+  }
+  box.querySelectorAll("[data-ant]").forEach(inp => inp.onchange = () => {
+    const r = /^(-?)(\d+):(\d{2})$/.exec(inp.value.trim()); if (!r) { inp.value = "00:00"; return; }
+    const v = (r[1] ? -1 : 1) * (+r[2] * 60 + +r[3]);
+    (cfg.saldos[mesAnterior()] ||= {})[inp.dataset.ant] = Math.min(v, 0); salvaCfg(); desenhaRes(); });
+  const [a, m] = anoMes();
+  document.getElementById("textoContador").textContent = textoContador();
+  if (!naoConf && !semDono && resultados.length) guardaSaldos();
+  faixa();
+}
+function textoContador() {
+  const [a, m] = anoMes();
+  return `Horas de ${NOMES_MES[m-1]}/${a}\n\n` + resultados.map(r =>
+    `${r.func.nome}\n${fmt(r.h50)} horas extras 50%\n${fmt(r.h100)} horas extras 100%` +
+    (r.passa < 0 ? `\n(saldo negativo de ${fmt(-r.passa)} passa pro próximo mês)` : "")).join("\n\n");
+}
+document.getElementById("copiarTexto").onclick = async () => {
+  await navigator.clipboard.writeText(textoContador()).catch(() => {});
+  document.getElementById("statusRes").textContent = "Texto copiado: é só colar no WhatsApp do contador.";
+};
+function guardaSaldos() { // o saldo negativo deste mes fica guardado pro mes seguinte (automatico)
+  const s = {}; resultados.forEach(r => s[r.func.nome] = r.passa);
+  cfg.saldos[mesSel.value] = s; salvaCfg();
+}
+const dlg = document.getElementById("cfgDlg");
+function abreCfg() { desenhaConfig(); dlg.showModal(); }
+document.getElementById("abreCfg").onclick = abreCfg;
+document.getElementById("fechaCfg").onclick = () => { dlg.close(); const p = +document.querySelector(".passos .ativo").dataset.p; vaiPara(p); };
+
+/* ---------- Excel ---------- */
+document.getElementById("baixarExcel").onclick = () => {
+  if (typeof XLSX === "undefined") { alert("Sem internet pra montar o Excel agora. Tente de novo."); return; }
+  const [a, m] = anoMes(), wb = XLSX.utils.book_new();
+  const cab = { font:{ bold:true, color:{ rgb:"FFFFFF" } }, fill:{ patternType:"solid", fgColor:{ rgb:"2F7FC1" } }, alignment:{ horizontal:"center" } };
+  const res = [["Funcionário","Horas/dia","Meta horas normais","Horas normais trabalhadas","Saldo do mês","Saldo mês anterior","Extra 50%","Extra 100%","Passa pro próximo mês","Faltas"]]
+    .concat(resultados.map(r => [r.func.nome, r.func.meta, fmt(r.metaTot), fmt(r.normais), fmt(r.saldoMes), fmt(r.ant), fmt(r.h50), fmt(r.h100), fmt(r.passa), r.faltas]));
+  const ws = XLSX.utils.aoa_to_sheet(res);
+  res[0].forEach((_, i) => ws[XLSX.utils.encode_cell({ r:0, c:i })].s = cab);
+  ws["!cols"] = res[0].map(t => ({ wch: Math.max(12, t.length + 2) }));
+  XLSX.utils.book_append_sheet(wb, ws, "Resumo");
+  const fer = feriadosDoMes();
+  for (const r of resultados) {
+    const rows = [["Dia","Semana","Tipo","Entrada","Saída","Entrada","Saída","Entrada","Saída","Horas trabalhadas","Vai pro 50% (+/-)","Vai pro 100%"]];
+    for (const l of r.linhas) rows.push([l.d, SEMANA[l.sem], l.tipo + (fer[l.d] ? ` (${fer[l.d]})` : ""), ...l.b, l.total ? fmt(l.total) : "",
+      l.s50 ? fmt(l.s50) : "", l.s100 ? fmt(l.s100) : ""]);
+    rows.push([]); rows.push(["", "", "TOTAL", "", "", "", "", "", "", fmt(r.normais + r.h100), fmt(r.saldoMes), fmt(r.h100)]);
+    rows.push(["", "", "Saldo mês anterior", "", "", "", "", "", "", "", fmt(r.ant)]);
+    rows.push(["", "", "EXTRA 50%", "", "", "", "", "", "", "", fmt(r.h50)]);
+    rows.push(["", "", "EXTRA 100%", "", "", "", "", "", "", "", "", fmt(r.h100)]);
+    const s = XLSX.utils.aoa_to_sheet(rows);
+    rows[0].forEach((_, i) => s[XLSX.utils.encode_cell({ r:0, c:i })].s = cab);
+    r.linhas.forEach((l, k) => { const cor = /domingo|feriado/.test(l.tipo) ? "E7F0FB" : l.tipo === "FALTA" || l.tipo === "INCOMPLETO" ? "FFE0B2" : l.tipo === "abonado" ? "EAF6EC" : null;
+      if (cor) for (let c = 0; c < 12; c++) { const ref = XLSX.utils.encode_cell({ r:k+1, c }); s[ref] ||= { t:"s", v:"" }; s[ref].s = { fill:{ patternType:"solid", fgColor:{ rgb:cor } } }; } });
+    s["!cols"] = [5, 7, 26, 8, 8, 8, 8, 8, 8, 16, 16, 12].map(w => ({ wch: w }));
+    XLSX.utils.book_append_sheet(wb, s, r.func.nome.replace(/[\\/?*[\]:]/g, "").slice(0, 31));
+  }
+  XLSX.writeFile(wb, `horas ${NOMES_MES[m-1]} ${a}.xlsx`);
+};
+
+/* ---------- Configuração (funcionários e feriados) ---------- */
+function desenhaConfig() {
+  const t = document.getElementById("tabFunc");
+  t.innerHTML = `<tr><td><b>Nome</b></td><td><b>Horas/dia</b></td><td></td></tr>` + cfg.funcs.map((f, i) =>
+    `<tr><td><input type="text" value="${f.nome}" data-n="${i}" style="width:200px"></td><td><input type="text" value="${f.meta}" data-m="${i}" style="width:60px"></td>
+     <td><button class="b" data-x="${i}">tirar</button></td></tr>`).join("");
+  document.getElementById("chave").value = cfg.chave || "";
+  t.querySelectorAll("[data-n]").forEach(e => e.onchange = () => { const v = cfg.funcs[+e.dataset.n]; const velho = v.nome; v.nome = e.value.trim();
+    cartoes.forEach(c => { if (c.func === velho) c.func = v.nome; }); salvaCfg(); salvaTrabalho(); });
+  t.querySelectorAll("[data-m]").forEach(e => e.onchange = () => { cfg.funcs[+e.dataset.m].meta = +e.value.replace(",", ".") || 8; salvaCfg(); });
+  t.querySelectorAll("[data-x]").forEach(e => e.onclick = () => { cfg.funcs.splice(+e.dataset.x, 1); salvaCfg(); desenhaConfig(); });
+  const fe = document.getElementById("ferExtras"); fe.value = cfg.ferExtras || "";
+  fe.onchange = () => { cfg.ferExtras = fe.value; salvaCfg(); desenhaConfig(); };
+  const f = feriadosDoMes();
+  document.getElementById("listaFeriados").textContent = "Feriados deste mês: " + (Object.keys(f).map(d => `${d} (${f[d]})`).join(", ") || "nenhum");
+}
+document.getElementById("addFunc").onclick = () => { cfg.funcs.push({ nome:"Novo", meta:8 }); salvaCfg(); desenhaConfig(); };
+
+/* ====================== FAIXA "O QUE FAZER AGORA" ====================== */
+function faixa() {
+  const p = +(document.querySelector(".passos .ativo") || { dataset:{ p:1 } }).dataset.p, f = document.getElementById("agora");
+  let n = p, titulo, sub = "", dir = "";
+  if (p === 1) {
+    if (!cfg.chave || !cfg.funcs.length) { titulo = "Primeira vez? Clique em \"Configurar\", lá em cima à direita"; sub = "Coloque a chave do Gemini e os funcionários. Só precisa fazer isso uma vez.";
+      dir = `<button class="b prim dir" onclick="abreCfg()">Configurar agora</button>`; }
+    else if (!fotos.length) { titulo = "Arraste aqui embaixo as fotos dos cartões do mês"; sub = "Frente e verso de cada cartão. Confira se o mês lá em cima está certo."; }
+    else { titulo = `${fotos.length} fotos prontas. Agora clique em "Ler as fotos"`; sub = "A leitura leva alguns segundos."; }
+  } else if (p === 2) {
+    const falta = cartoes.filter(c => !c.conferido).length;
+    if (!cartoes.length) { n = 1; titulo = "Ainda não tem cartão lido"; sub = "Volte ao passo 1 e coloque as fotos."; }
+    else if (falta) { titulo = `Confira cada cartão olhando a foto. Faltam ${falta} de ${cartoes.length}.`; sub = "Corrija o que estiver diferente da foto (amarelo e laranja primeiro) e aperte \"Está tudo certo neste cartão\"."; }
+    else { titulo = "Todos os cartões conferidos"; dir = `<button class="b prim dir" onclick="vaiPara(3)">Ver o resultado</button>`; }
+  } else {
+    const pend = cartoes.filter(c => !c.conferido || !c.func).length;
+    const comAviso = resultados.filter(r => r.avisos.length).map(r => r.func.nome);
+    if (!pend && comAviso.length) { titulo = `Quase pronto: falta acertar ${comAviso.join(", ")}`; sub = "Veja o aviso em amarelo no quadro de cada um. Depois copie o texto pro contador."; dir = `<button class="b prim dir" onclick="vaiPara(2)">Voltar pra conferência</button>`; }
+    else if (pend) { titulo = `Ainda faltam ${pend} cartões pra conferir`; sub = "O resultado abaixo pode mudar."; dir = `<button class="b prim dir" onclick="vaiPara(2)">Voltar pra conferência</button>`; }
+    else { titulo = "Pronto! Copie o texto e mande pro contador"; sub = "Se ele pedir planilha, use \"Baixar Excel\"."; }
+  }
+  f.innerHTML = `<div class="n">${n}</div><div><b>${titulo}</b>${sub ? `<span>${sub}</span>` : ""}</div>${dir}`;
+}
+
+/* ====================== NAVEGAÇÃO ====================== */
+function vaiPara(p) {
+  document.querySelectorAll(".passos button").forEach(b => b.classList.toggle("ativo", +b.dataset.p === p));
+  for (const n of [1, 2, 3]) document.getElementById("p" + n).hidden = n !== p;
+  if (p === 2) desenhaConf();
+  if (p === 3) desenhaRes();
+  faixa();
+}
+document.querySelectorAll(".passos button").forEach(b => b.onclick = () => vaiPara(+b.dataset.p));
+mesSel.onchange = () => { carregaTrabalho(); atual = null; vaiPara(cartoes.length ? 2 : 1); };
+
+carregaTrabalho();
+if (window.DEMO && location.hash.startsWith("#demo")) { // teste com os cartões de novembro/2026
+  mesSel.value = "2026-11";
+  fotos = DEMO.map(c => ({ nome: c.foto, url: encodeURI(c.foto) }));
+  cartoes = DEMO.map(c => ({ id: c.id, fotoNome: c.foto, foto: encodeURI(c.foto), nomeLido: c.nome, func: c.func, q: c.q, dias: c.dias, duv: {}, abono: {}, conferido: location.hash !== "#demo2" }));
+  desenhaMinis(); vaiPara(location.hash === "#demo2" ? 2 : location.hash === "#demo1" ? 1 : 3);
+} else if (cartoes.length) vaiPara(2);
+else faixa();
+</script>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');</script>
+</body>
+</html>
