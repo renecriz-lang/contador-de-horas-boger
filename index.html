@@ -86,6 +86,7 @@
   .cartao td.tot { color:var(--suave); font-size:13px; width:62px; }
   .cartao input { width:100%; height:100%; border:0; text-align:center; font:16px Consolas, monospace; background:transparent; padding:4px 0; }
   .cartao input:focus { outline:2px solid var(--azul); }
+  .cartao .topo input { border:1px solid var(--borda); border-radius:6px; font:inherit; text-align:left; padding:8px 10px; height:auto; min-height:44px; background:#fff; }
   .cartao td.duvida { background:var(--duvida); }
   .cartao td.alerta { background:var(--alerta); }
   .cartao tr.abonado td { background:#eaf6ec; }
@@ -189,7 +190,7 @@
   <p class="dica">Crie em aistudio.google.com → "Get API key" e cole aqui. Fica guardada só neste computador.</p>
   <input type="password" id="chave" placeholder="cole a chave aqui" style="width:100%" aria-label="Chave do Gemini">
   <h3>Funcionários</h3>
-  <p class="dica">Horas por dia de cada um (a meta do dia).</p>
+  <p class="dica">Os nomes entram sozinhos quando os cartões são lidos (com 8h por dia). Aqui você ajusta as horas de quem faz diferente.</p>
   <table class="tabfunc" id="tabFunc"></table>
   <button class="b" id="addFunc" style="margin-top:6px">Adicionar funcionário</button>
   <h3>Feriados de Medianeira</h3>
@@ -266,6 +267,20 @@ function achaFunc(lido) {
   return nota <= 2 ? melhor : "";
 }
 let seq = 0;
+const capitaliza = s => (s || "").trim().toLowerCase().replace(/(^|\s)\S/g, x => x.toUpperCase());
+function garanteFunc(nome, meta) { // nome novo entra sozinho na lista (8h/dia, muda em Configurar)
+  if (!nome || cfg.funcs.some(f => f.nome === nome)) return;
+  cfg.funcs.push({ nome, meta: meta || 8 }); salvaCfg();
+}
+function trocaNome(c, novo) {
+  novo = novo.trim(); const velho = c.func; if (novo === velho) return;
+  const vf = cfg.funcs.find(f => f.nome === velho);
+  const usado = cartoes.some(x => x !== c && x.func === velho);
+  c.func = novo;
+  if (vf && !usado && !cfg.funcs.some(f => f.nome === novo)) vf.nome = novo; // so corrigiu a grafia: renomeia
+  else garanteFunc(novo, vf && vf.meta);
+  salvaCfg();
+}
 
 /* ====================== ANÁLISE DE UM DIA ====================== */
 function analisaDia(b) {
@@ -345,7 +360,7 @@ async function geminiLe(foto) {
   }
 }
 function cartaoDeLeitura(foto, lido) {
-  const c = { id: "c" + (++seq), fotoNome: foto.nome, foto: foto.url, nomeLido: lido.nome || "", func: achaFunc(lido.nome),
+  const c = { id: "c" + (++seq), fotoNome: foto.nome, foto: foto.url, nomeLido: lido.nome || "", func: achaFunc(lido.nome) || capitaliza(lido.nome),
               q: 0, dias: {}, duv: {}, abono: {}, conferido: false };
   for (const d of lido.dias || []) {
     const b = (d.batidas || []).slice(0, 6).map(x => normHora(x)); while (b.length < 6) b.push("");
@@ -355,6 +370,7 @@ function cartaoDeLeitura(foto, lido) {
   const ds = Object.keys(c.dias).map(Number);
   c.q = lido.quinzena === 1 || lido.quinzena === 2 ? lido.quinzena : (ds.length && Math.min(...ds) >= 16 ? 2 : 1);
   if (ds.length && Math.min(...ds) >= 16) c.q = 2; else if (ds.length && Math.max(...ds) <= 15) c.q = 1;
+  garanteFunc(c.func);
   return c;
 }
 document.getElementById("lerAuto").onclick = async () => {
@@ -470,13 +486,15 @@ function desenhaConf() {
   const im = fb.querySelector("img"); if (im) im.onclick = () => im.classList.toggle("zoom");
   // cartão
   const [ini, fim] = c.q === 1 ? [1, 15] : [16, Math.max(nd, 31)];
-  const opcoes = cfg.funcs.map(f => `<option ${f.nome === c.func ? "selected" : ""}>${f.nome}</option>`).join("");
+  const opcoes = cfg.funcs.map(f => `<option value="${f.nome}"></option>`).join("");
+  const fAtual = cfg.funcs.find(f => f.nome === c.func);
   const opFotos = fotos.map((f, i) => `<option value="${i}" ${f.url === c.foto ? "selected" : ""}>foto ${i+1}</option>`).join("");
   let h = `<div class="cartao"><div class="topo">
-      Funcionário: <select id="selFunc"><option value="">— quem é? —</option>${opcoes}</select>
+      <label for="selFunc">Funcionário:</label> <input type="text" id="selFunc" list="listaFuncs" value="${c.func || ""}" placeholder="nome" style="width:180px"><datalist id="listaFuncs">${opcoes}</datalist>
+      ${fAtual ? `<label for="metaFunc">h/dia:</label> <input type="text" id="metaFunc" value="${fAtual.meta}" style="width:52px">` : ""}
       <select id="selQ"><option value="1" ${c.q===1?"selected":""}>1ª quinzena</option><option value="2" ${c.q===2?"selected":""}>2ª quinzena</option></select>
       ${fotos.length ? `<select id="selFoto" title="se a foto não for deste cartão, troque aqui">${opFotos}</select>` : ""}
-      <span class="dica">${c.nomeLido ? "lido: " + c.nomeLido : ""}</span></div>
+      <span class="dica">${c.nomeLido && semAcento(c.nomeLido) !== semAcento(c.func) ? "no cartão: " + c.nomeLido : ""}</span></div>
     <div class="faixa">${c.q}ª Quinzena</div>
     <table><tr><th>DIA</th><th>Entrada</th><th>Saída</th><th>Entrada</th><th>Saída</th><th>Entrada</th><th>Saída</th><th>Total</th></tr>`;
   for (let d = ini; d <= fim; d++) {
@@ -504,11 +522,13 @@ function desenhaConf() {
       inp.onblur = () => { if (inp.value === ((c.dias[d] || [])[i] || "") && c.duv[d] && c.duv[d][i]) { delete c.duv[d][i]; salvaTrabalho(); desenhaConf(); } }; };
   });
   cb.querySelectorAll("[data-ab]").forEach(bt => bt.onclick = () => { const d = +bt.dataset.ab; if (c.abono[d]) delete c.abono[d]; else c.abono[d] = 1; salvaTrabalho(); desenhaConf(); });
-  document.getElementById("selFunc").onchange = e => { c.func = e.target.value; salvaTrabalho(); desenhaConf(); };
+  document.getElementById("selFunc").onchange = e => { trocaNome(c, e.target.value); salvaTrabalho(); desenhaConf(); };
+  const mf = document.getElementById("metaFunc");
+  if (mf) mf.onchange = () => { fAtual.meta = +mf.value.replace(",", ".") || 8; salvaCfg(); desenhaConf(); };
   document.getElementById("selQ").onchange = e => { c.q = +e.target.value; salvaTrabalho(); desenhaConf(); };
   const sf = document.getElementById("selFoto"); if (sf) sf.onchange = e => { const f = fotos[+e.target.value]; c.foto = f.url; c.fotoNome = f.nome; salvaTrabalho(); desenhaConf(); };
   document.getElementById("btConf").onclick = () => {
-    if (!c.func) { alert("Escolha de quem é o cartão."); return; }
+    if (!c.func) { alert("Escreva de quem é o cartão."); return; }
     c.conferido = !c.conferido; if (c.conferido) c.duv = {};
     salvaTrabalho();
     if (c.conferido) { const prox = cartoes.find(x => !x.conferido); if (prox) atual = prox; }
@@ -649,7 +669,7 @@ function faixa() {
   const p = +(document.querySelector(".passos .ativo") || { dataset:{ p:1 } }).dataset.p, f = document.getElementById("agora");
   let n = p, titulo, sub = "", dir = "";
   if (p === 1) {
-    if (!cfg.chave || !cfg.funcs.length) { titulo = "Primeira vez? Clique em \"Configurar\", lá em cima à direita"; sub = "Coloque a chave do Gemini e os funcionários. Só precisa fazer isso uma vez.";
+    if (!cfg.chave) { titulo = "Primeira vez? Clique em \"Configurar\", lá em cima à direita"; sub = "Coloque a chave do Gemini. Só precisa fazer isso uma vez.";
       dir = `<button class="b prim dir" onclick="abreCfg()">Configurar agora</button>`; }
     else if (!fotos.length) { titulo = "Arraste aqui embaixo as fotos dos cartões do mês"; sub = "Frente e verso de cada cartão. Confira se o mês lá em cima está certo."; }
     else { titulo = `${fotos.length} fotos prontas. Agora clique em "Ler as fotos"`; sub = "A leitura leva alguns segundos."; }
