@@ -92,6 +92,8 @@
   .cartao td.invalido { background:#f8c9c4; }
   .cartao tr.abonado td { background:#eaf6ec; }
   .cartao .abonar { font-size:13px; min-height:28px; border:1px solid var(--borda); background:#fff; border-radius:4px; cursor:pointer; padding:1px 5px; }
+  .erroCel ul { margin:6px 0 0; padding-left:20px; }
+  .erroCel li { margin-bottom:3px; }
   .erroCel { margin:10px 12px 0; padding:10px 12px; background:#fdecea; border:1px solid #f1b0aa; color:#8c1d18; border-radius:8px; font-size:15px; }
   .cartao .rodape { padding:10px 12px; font-size:14px; color:var(--suave); }
   .legenda { display:flex; gap:14px; flex-wrap:wrap; font-size:14px; color:var(--suave); margin:6px 0 10px; }
@@ -161,7 +163,8 @@
 <section class="tela" id="p2" hidden>
   <div class="legenda">
     <span style="--c:var(--duvida)">a IA ficou em dúvida</span>
-    <span style="--c:var(--alerta)">algo estranho (batida sem par, fora de ordem, almoço estranho)</span>
+    <span style="--c:#f8c9c4">precisa arrumar (falta horário, fora de ordem ou escrito errado)</span>
+    <span style="--c:var(--alerta)">estranho, confira (almoço muito curto ou longo)</span>
     <span style="--c:var(--dom)">domingo</span>
     <span style="--c:var(--fer)">feriado</span>
     <span style="--c:#eaf6ec">dia abonado (não desconta)</span>
@@ -287,19 +290,28 @@ function trocaNome(c, novo) {
 
 /* ====================== ANÁLISE DE UM DIA ====================== */
 function analisaDia(b) {
-  const v = b.map(min), al = new Set(), mot = []; let total = 0, incompleto = false, algum = false;
+  // problemas = precisa arrumar (vermelho, bloqueia); al/mot = so estranho (laranja, confira)
+  const v = b.map(min), al = new Set(), mot = [], problemas = [], vermelhas = new Set(), invalidas = [];
+  let total = 0, incompleto = false, algum = false;
+  b.forEach((t, i) => { if (t && v[i] === null) { invalidas.push(i); vermelhas.add(i); incompleto = true;
+    problemas.push(`${COLUNAS[i]} "${t}": não entendi esse horário. Escreva no formato 06:30`); } });
   for (let p = 0; p < 6; p += 2) {
     const e = v[p], s = v[p+1];
-    if (e !== null || s !== null) algum = true;
-    if ((e === null) !== (s === null)) { al.add(e === null ? p : p+1); mot.push("batida sem par"); incompleto = true; }
-    else if (e !== null && s <= e) { al.add(p); al.add(p+1); mot.push("saída antes da entrada"); incompleto = true; }
-    else if (e !== null) total += s - e;
+    if (b[p] || b[p+1]) algum = true;
+    if (invalidas.includes(p) || invalidas.includes(p+1)) continue;
+    if ((e === null) !== (s === null)) {
+      const tem = e === null ? p + 1 : p, falta = e === null ? p : p + 1;
+      vermelhas.add(tem); vermelhas.add(falta); incompleto = true;
+      problemas.push(`tem ${COLUNAS[tem]} (${b[tem]}) mas falta a ${COLUNAS[falta]}. Preencha a ${COLUNAS[falta]} ou apague a ${COLUNAS[tem]}`);
+    } else if (e !== null && s <= e) {
+      vermelhas.add(p); vermelhas.add(p+1); incompleto = true;
+      problemas.push(`${COLUNAS[p+1]} (${b[p+1]}) está antes da ${COLUNAS[p]} (${b[p]}). Confira na foto`);
+    } else if (e !== null) total += s - e;
   }
   if (v[1] !== null && v[2] !== null) { const a = v[2] - v[1];
-    if (a < 45 || a > 180) { al.add(1); al.add(2); mot.push("almoço estranho"); } }
-  const invalidas = [];
-  b.forEach((t, i) => { if (t && min(t) === null) { al.add(i); mot.push("horário que não entendi"); incompleto = true; invalidas.push(i); } });
-  return { total, al, mot, incompleto, algum, invalidas };
+    if (a < 45 || a > 180) { al.add(1); al.add(2); mot.push("almoço muito curto ou muito longo: confira na foto"); } }
+  for (const i of vermelhas) al.add(i);
+  return { total, al, mot, incompleto, algum, invalidas, problemas, vermelhas };
 }
 
 /* ====================== PASSO 1: FOTOS ====================== */
@@ -508,16 +520,16 @@ function desenhaConf() {
     h += `<tr class="${cls}" ${fer[d] ? `title="${fer[d]}"` : ""}><td class="dia">${d}<small>${existe ? (fer[d] ? "feriado" : SEMANA[sem]) : ""}</small></td>`;
     b.forEach((t, i) => {
       const duv = c.duv[d] && c.duv[d][i], alr = an.al.has(i);
-      const inv = an.invalidas.includes(i);
-      h += `<td class="${inv ? "invalido" : duv ? "duvida" : alr ? "alerta" : ""}" title="${duv ? "A IA ficou em dúvida: confira na foto" : alr ? an.mot.join(", ") : ""}">` +
+      const inv = an.vermelhas.has(i);
+      h += `<td class="${inv ? "invalido" : duv ? "duvida" : alr ? "alerta" : ""}" title="${inv ? "Precisa arrumar: veja a mensagem embaixo da tabela" : duv ? "A IA ficou em dúvida: confira na foto" : alr ? an.mot.join(", ") : ""}">` +
            `<input data-d="${d}" data-i="${i}" value="${t}" ${existe ? "" : "disabled"}></td>`;
     });
     const faltou = existe && !an.algum && sem >= 1 && sem <= 5 && !fer[d];
     h += `<td class="tot">${an.total ? fmt(an.total) : faltou || c.abono[d] ? `<button class="abonar" data-ab="${d}">${c.abono[d] ? "desabonar" : "abonar"}</button>` : ""}</td></tr>`;
   }
   const ruins = [];
-  for (let d = ini; d <= fim; d++) { const b = c.dias[d] || []; analisaDia(b.concat(Array(6).fill("")).slice(0, 6)).invalidas.forEach(i => ruins.push(`dia ${d}, ${COLUNAS[i]}: "${b[i]}"`)); }
-  h += `</table>${ruins.length ? `<div class="erroCel"><b>Não entendi ${ruins.length > 1 ? "estes horários" : "este horário"}:</b> ${ruins.join("; ")}.<br>Escreva no formato 06:30 (de 00:00 a 23:59).</div>` : ""}<div class="rodape">Clique na célula pra corrigir. Dia de semana sem batida conta como falta (−${(cfg.funcs.find(f=>f.nome===c.func)||{meta:8}).meta}h); use "abonar" pra atestado/folga combinada.
+  for (let d = ini; d <= Math.min(fim, nd); d++) { const b = (c.dias[d] || []).concat(Array(6).fill("")).slice(0, 6); analisaDia(b).problemas.forEach(x => ruins.push(`<li><b>Dia ${d}:</b> ${x}.</li>`)); }
+  h += `</table>${ruins.length ? `<div class="erroCel"><b>Precisa arrumar antes de confirmar (em vermelho na tabela):</b><ul>${ruins.join("")}</ul></div>` : ""}<div class="rodape">Clique na célula pra corrigir. Dia de semana sem batida conta como falta (−${(cfg.funcs.find(f=>f.nome===c.func)||{meta:8}).meta}h); use "abonar" pra atestado/folga combinada.
     <div style="margin-top:8px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
       ${cartoes.every(x => x.conferido)
         ? `<button class="b prim" onclick="vaiPara(3)">Todos conferidos: ver o resultado</button><button class="b" id="btConf">Desmarcar este cartão</button>`
@@ -540,7 +552,7 @@ function desenhaConf() {
   const sf = document.getElementById("selFoto"); if (sf) sf.onchange = e => { const f = fotos[+e.target.value]; c.foto = f.url; c.fotoNome = f.nome; salvaTrabalho(); desenhaConf(); };
   document.getElementById("btConf").onclick = () => {
     if (!c.func) { alert("Escreva de quem é o cartão."); return; }
-    if (!c.conferido && ruins.length) { alert("Ainda tem horário que não entendi (em vermelho embaixo da tabela). Corrija antes de confirmar."); return; }
+    if (!c.conferido && ruins.length) { alert("Ainda tem coisa pra arrumar neste cartão (em vermelho). Veja a lista embaixo da tabela."); return; }
     c.conferido = !c.conferido; if (c.conferido) c.duv = {};
     salvaTrabalho();
     if (c.conferido) { const prox = cartoes.find(x => !x.conferido); if (prox) atual = prox; }
@@ -690,7 +702,7 @@ function faixa() {
   } else if (p === 2) {
     const falta = cartoes.filter(c => !c.conferido).length;
     if (!cartoes.length) { n = 1; titulo = "Ainda não tem cartão lido"; sub = "Volte ao passo 1 e coloque as fotos."; }
-    else if (falta) { titulo = `Confira cada cartão olhando a foto. Faltam ${falta} de ${cartoes.length}.`; sub = "Corrija o que estiver diferente da foto (amarelo e laranja primeiro) e aperte \"Está tudo certo neste cartão\"."; }
+    else if (falta) { titulo = `Confira cada cartão olhando a foto. Faltam ${falta} de ${cartoes.length}.`; sub = "Corrija o que estiver diferente da foto (vermelho, laranja e amarelo primeiro) e aperte \"Está tudo certo neste cartão\"."; }
     else { titulo = "Todos os cartões conferidos"; dir = `<button class="b prim dir" onclick="vaiPara(3)">Ver o resultado</button>`; }
   } else {
     const pend = cartoes.filter(c => !c.conferido || !c.func).length;
