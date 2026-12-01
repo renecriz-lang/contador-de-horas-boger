@@ -89,8 +89,10 @@
   .cartao .topo input { border:1px solid var(--borda); border-radius:6px; font:inherit; text-align:left; padding:8px 10px; height:auto; min-height:44px; background:#fff; }
   .cartao td.duvida { background:var(--duvida); }
   .cartao td.alerta { background:var(--alerta); }
+  .cartao td.invalido { background:#f8c9c4; }
   .cartao tr.abonado td { background:#eaf6ec; }
   .cartao .abonar { font-size:13px; min-height:28px; border:1px solid var(--borda); background:#fff; border-radius:4px; cursor:pointer; padding:1px 5px; }
+  .erroCel { margin:10px 12px 0; padding:10px 12px; background:#fdecea; border:1px solid #f1b0aa; color:#8c1d18; border-radius:8px; font-size:15px; }
   .cartao .rodape { padding:10px 12px; font-size:14px; color:var(--suave); }
   .legenda { display:flex; gap:14px; flex-wrap:wrap; font-size:14px; color:var(--suave); margin:6px 0 10px; }
   .legenda span::before { content:""; display:inline-block; width:11px; height:11px; margin-right:4px; vertical-align:-1px; border:1px solid var(--borda); background:var(--c); }
@@ -244,7 +246,7 @@ function feriadosDoMes() {
 }
 
 /* ====================== UTILIDADES ====================== */
-const min = t => { const r = /^(\d{1,2}):(\d{2})$/.exec((t||"").trim()); return r ? +r[1]*60 + +r[2] : null; };
+const min = t => { const r = /^(\d{1,2}):(\d{2})$/.exec((t||"").trim()); return r && +r[1] <= 23 && +r[2] <= 59 ? +r[1]*60 + +r[2] : null; };
 const fmt = m => { const s = m < 0 ? "-" : ""; m = Math.abs(Math.round(m)); return `${s}${String(Math.floor(m/60)).padStart(2,"0")}:${String(m%60).padStart(2,"0")}`; };
 function normHora(v) {
   v = (v || "").trim().replace(/[?*]/g, "").replace(/[.hH]/, ":");
@@ -267,6 +269,7 @@ function achaFunc(lido) {
   return nota <= 2 ? melhor : "";
 }
 let seq = 0;
+const COLUNAS = ["1ª Entrada","1ª Saída","2ª Entrada","2ª Saída","3ª Entrada","3ª Saída"];
 const capitaliza = s => (s || "").trim().toLowerCase().replace(/(^|\s)\S/g, x => x.toUpperCase());
 function garanteFunc(nome, meta) { // nome novo entra sozinho na lista (8h/dia, muda em Configurar)
   if (!nome || cfg.funcs.some(f => f.nome === nome)) return;
@@ -294,8 +297,9 @@ function analisaDia(b) {
   }
   if (v[1] !== null && v[2] !== null) { const a = v[2] - v[1];
     if (a < 45 || a > 180) { al.add(1); al.add(2); mot.push("almoço estranho"); } }
-  b.forEach((t, i) => { if (t && min(t) === null) { al.add(i); mot.push("horário inválido"); incompleto = true; } });
-  return { total, al, mot, incompleto, algum };
+  const invalidas = [];
+  b.forEach((t, i) => { if (t && min(t) === null) { al.add(i); mot.push("horário que não entendi"); incompleto = true; invalidas.push(i); } });
+  return { total, al, mot, incompleto, algum, invalidas };
 }
 
 /* ====================== PASSO 1: FOTOS ====================== */
@@ -504,13 +508,16 @@ function desenhaConf() {
     h += `<tr class="${cls}" ${fer[d] ? `title="${fer[d]}"` : ""}><td class="dia">${d}<small>${existe ? (fer[d] ? "feriado" : SEMANA[sem]) : ""}</small></td>`;
     b.forEach((t, i) => {
       const duv = c.duv[d] && c.duv[d][i], alr = an.al.has(i);
-      h += `<td class="${duv ? "duvida" : alr ? "alerta" : ""}" title="${duv ? "A IA ficou em dúvida: confira na foto" : alr ? an.mot.join(", ") : ""}">` +
+      const inv = an.invalidas.includes(i);
+      h += `<td class="${inv ? "invalido" : duv ? "duvida" : alr ? "alerta" : ""}" title="${duv ? "A IA ficou em dúvida: confira na foto" : alr ? an.mot.join(", ") : ""}">` +
            `<input data-d="${d}" data-i="${i}" value="${t}" ${existe ? "" : "disabled"}></td>`;
     });
     const faltou = existe && !an.algum && sem >= 1 && sem <= 5 && !fer[d];
     h += `<td class="tot">${an.total ? fmt(an.total) : faltou || c.abono[d] ? `<button class="abonar" data-ab="${d}">${c.abono[d] ? "desabonar" : "abonar"}</button>` : ""}</td></tr>`;
   }
-  h += `</table><div class="rodape">Clique na célula pra corrigir. Dia de semana sem batida conta como falta (−${(cfg.funcs.find(f=>f.nome===c.func)||{meta:8}).meta}h); use "abonar" pra atestado/folga combinada.
+  const ruins = [];
+  for (let d = ini; d <= fim; d++) { const b = c.dias[d] || []; analisaDia(b.concat(Array(6).fill("")).slice(0, 6)).invalidas.forEach(i => ruins.push(`dia ${d}, ${COLUNAS[i]}: "${b[i]}"`)); }
+  h += `</table>${ruins.length ? `<div class="erroCel"><b>Não entendi ${ruins.length > 1 ? "estes horários" : "este horário"}:</b> ${ruins.join("; ")}.<br>Escreva no formato 06:30 (de 00:00 a 23:59).</div>` : ""}<div class="rodape">Clique na célula pra corrigir. Dia de semana sem batida conta como falta (−${(cfg.funcs.find(f=>f.nome===c.func)||{meta:8}).meta}h); use "abonar" pra atestado/folga combinada.
     <div style="margin-top:8px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
       ${cartoes.every(x => x.conferido)
         ? `<button class="b prim" onclick="vaiPara(3)">Todos conferidos: ver o resultado</button><button class="b" id="btConf">Desmarcar este cartão</button>`
@@ -533,6 +540,7 @@ function desenhaConf() {
   const sf = document.getElementById("selFoto"); if (sf) sf.onchange = e => { const f = fotos[+e.target.value]; c.foto = f.url; c.fotoNome = f.nome; salvaTrabalho(); desenhaConf(); };
   document.getElementById("btConf").onclick = () => {
     if (!c.func) { alert("Escreva de quem é o cartão."); return; }
+    if (!c.conferido && ruins.length) { alert("Ainda tem horário que não entendi (em vermelho embaixo da tabela). Corrija antes de confirmar."); return; }
     c.conferido = !c.conferido; if (c.conferido) c.duv = {};
     salvaTrabalho();
     if (c.conferido) { const prox = cartoes.find(x => !x.conferido); if (prox) atual = prox; }
@@ -548,13 +556,14 @@ function calcula(func) {
   const cs = cartoes.filter(c => c.func === func.nome);
   const temQ = { 1: cs.some(c => c.q === 1), 2: cs.some(c => c.q === 2) };
   const dias = {}, abono = {}; cs.forEach(c => { Object.assign(dias, c.dias); Object.assign(abono, c.abono); });
-  const linhas = [], avisos = [], incompletos = [];
+  const linhas = [], avisos = [], incompletos = [], invalidos = [];
   let saldo = 0, h100 = 0, normais = 0, metaTot = 0;
   for (let d = 1; d <= nd; d++) {
     const b = (dias[d] || []).slice(); while (b.length < 6) b.push("");
     const sem = diaSemana(d), an = analisaDia(b);
     let tipo, s50 = 0, s100 = 0;
     if (!temQ[d <= 15 ? 1 : 2]) { tipo = "sem cartão"; }
+    else if (an.invalidas.length) { tipo = "HORÁRIO INVÁLIDO"; invalidos.push(d); }
     else if (an.incompleto) { tipo = "INCOMPLETO"; incompletos.push(d); }
     else if (fer[d] || sem === 0) { tipo = fer[d] ? "feriado" : "domingo"; s100 = an.total; h100 += an.total; }
     else if (abono[d]) { tipo = "abonado"; }
@@ -563,6 +572,7 @@ function calcula(func) {
     saldo += s50;
     linhas.push({ d, sem, tipo, b, total: an.total, s50, s100 });
   }
+  if (invalidos.length) avisos.push(`Horário escrito errado no${invalidos.length > 1 ? "s dias" : " dia"} ${invalidos.join(", ")}: ficou fora da conta. Corrija na conferência.`);
   if (incompletos.length) avisos.push(`Batida incompleta no${incompletos.length > 1 ? "s dias" : " dia"} ${incompletos.join(", ")}: ficou fora da conta. Complete na conferência.`);
   if (!temQ[1]) avisos.unshift("falta o cartão da 1ª quinzena");
   if (!temQ[2]) avisos.unshift("falta o cartão da 2ª quinzena");
@@ -642,7 +652,7 @@ document.getElementById("baixarExcel").onclick = () => {
     rows.push(["", "", "EXTRA 100%", "", "", "", "", "", "", "", "", fmt(r.h100)]);
     const s = XLSX.utils.aoa_to_sheet(rows);
     rows[0].forEach((_, i) => s[XLSX.utils.encode_cell({ r:0, c:i })].s = cab);
-    r.linhas.forEach((l, k) => { const cor = /domingo|feriado/.test(l.tipo) ? "E7F0FB" : l.tipo === "FALTA" || l.tipo === "INCOMPLETO" ? "FFE0B2" : l.tipo === "abonado" ? "EAF6EC" : null;
+    r.linhas.forEach((l, k) => { const cor = /domingo|feriado/.test(l.tipo) ? "E7F0FB" : l.tipo === "FALTA" || l.tipo === "INCOMPLETO" || l.tipo === "HORÁRIO INVÁLIDO" ? "FFE0B2" : l.tipo === "abonado" ? "EAF6EC" : null;
       if (cor) for (let c = 0; c < 12; c++) { const ref = XLSX.utils.encode_cell({ r:k+1, c }); s[ref] ||= { t:"s", v:"" }; s[ref].s = { fill:{ patternType:"solid", fgColor:{ rgb:cor } } }; } });
     s["!cols"] = [5, 7, 26, 8, 8, 8, 8, 8, 8, 16, 16, 12].map(w => ({ wch: w }));
     XLSX.utils.book_append_sheet(wb, s, r.func.nome.replace(/[\\/?*[\]:]/g, "").slice(0, 31));
