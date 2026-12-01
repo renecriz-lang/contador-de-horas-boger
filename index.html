@@ -469,7 +469,7 @@ function desenhaLista() {
   }
   const falta = cartoes.filter(c => !c.conferido).length;
   const p = document.createElement("p"); p.className = "dica";
-  p.innerHTML = falta ? `Faltam ${falta} de ${cartoes.length} cartões.` : `<b style="color:var(--ok)">Todos conferidos.</b> <button class="b prim" onclick="vaiPara(3)">Ver resultado →</button>`;
+  p.innerHTML = falta ? `Faltam ${falta} de ${cartoes.length} cartões.` : `<b style="color:var(--ok)">Todos conferidos.</b>`;
   box.appendChild(p);
   faixa();
 }
@@ -511,7 +511,11 @@ function desenhaConf() {
     h += `<td class="tot">${an.total ? fmt(an.total) : faltou || c.abono[d] ? `<button class="abonar" data-ab="${d}">${c.abono[d] ? "desabonar" : "abonar"}</button>` : ""}</td></tr>`;
   }
   h += `</table><div class="rodape">Clique na célula pra corrigir. Dia de semana sem batida conta como falta (−${(cfg.funcs.find(f=>f.nome===c.func)||{meta:8}).meta}h); use "abonar" pra atestado/folga combinada.
-    <div style="margin-top:8px"><button class="b prim" id="btConf">${c.conferido ? "Desmarcar conferido" : "Está tudo certo neste cartão"}</button></div></div></div>`;
+    <div style="margin-top:8px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      ${cartoes.every(x => x.conferido)
+        ? `<button class="b prim" onclick="vaiPara(3)">Todos conferidos: ver o resultado</button><button class="b" id="btConf">Desmarcar este cartão</button>`
+        : `<button class="b ${c.conferido ? "" : "prim"}" id="btConf">${c.conferido ? "Desmarcar este cartão" : "Está tudo certo neste cartão"}</button>`}
+    </div></div></div>`;
   const cb = document.getElementById("cartaoBox"); cb.innerHTML = h;
 
   cb.querySelectorAll("input[data-d]").forEach(inp => {
@@ -703,8 +707,8 @@ carregaTrabalho();
 if (window.DEMO && location.hash.startsWith("#demo")) { // teste com os cartões de novembro/2026
   mesSel.value = "2026-11";
   fotos = DEMO.map(c => ({ nome: c.foto, url: encodeURI(c.foto) }));
-  cartoes = DEMO.map(c => ({ id: c.id, fotoNome: c.foto, foto: encodeURI(c.foto), nomeLido: c.nome, func: c.func, q: c.q, dias: c.dias, duv: {}, abono: {}, conferido: location.hash !== "#demo2" }));
-  desenhaMinis(); vaiPara(location.hash === "#demo2" ? 2 : location.hash === "#demo1" ? 1 : 3);
+  cartoes = DEMO.map(c => ({ id: c.id, fotoNome: c.foto, foto: encodeURI(c.foto), nomeLido: c.nome, func: c.func, q: c.q, dias: c.dias, duv: {}, abono: {}, conferido: location.hash === "#demo2b" || location.hash === "#demo" }));
+  desenhaMinis(); vaiPara(location.hash.startsWith("#demo2") ? 2 : location.hash === "#demo1" ? 1 : 3);
 } else if (cartoes.length) vaiPara(2);
 else faixa();
 </script>
